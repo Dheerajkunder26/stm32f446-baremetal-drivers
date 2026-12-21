@@ -2,18 +2,21 @@
 
 CC      = arm-none-eabi-gcc
 SIZE    = arm-none-eabi-size
-LDFLAGS = -T linker.ld -Wl,-Map=out.map -Wl,--gc-sections -Wl,--no-warn-rwx-segments
-CFLAGS = -mcpu=cortex-m4 -mthumb -O0 -g -Wall -Wextra -ffreestanding -nostdlib -Isrc
-SRC    = src/startup.c src/main.c src/clock.c
+BUILD   = build
+INCS    = -Icore -Idrivers
+CFLAGS  = -mcpu=cortex-m4 -mthumb -O0 -g -Wall -Wextra -ffreestanding -nostdlib $(INCS) $(EXTRA)
+LDFLAGS = -T linker/stm32f446re.ld -Wl,-Map=$(BUILD)/out.map -Wl,--gc-sections -Wl,--no-warn-rwx-segments
+SRC     = startup/startup.c app/main.c app/gpio.c $(wildcard core/*.c) $(wildcard drivers/*.c)
 
-out.elf: $(SRC) linker.ld
+$(BUILD)/out.elf: $(SRC) $(wildcard core/*.h drivers/*.h) linker/stm32f446re.ld
+> mkdir -p $(BUILD)
 > $(CC) $(CFLAGS) $(SRC) $(LDFLAGS) -o $@
 > $(SIZE) $@
 
-flash: out.elf
-> openocd -f interface/stlink.cfg -f target/stm32f4x.cfg -c "program out.elf verify reset exit"
+flash: $(BUILD)/out.elf
+> openocd -f interface/stlink.cfg -f target/stm32f4x.cfg -c "program $(BUILD)/out.elf verify reset exit"
 
 clean:
-> rm -f out.elf out.map
+> rm -rf $(BUILD)
 
 .PHONY: flash clean

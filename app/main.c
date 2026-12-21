@@ -1,5 +1,6 @@
 #include <stdint.h>
 #include "clock.h"
+#include "gpio.h"
 
 #define REG(a) (*(volatile uint32_t *)(a))
 
@@ -8,9 +9,11 @@
 #define RCC_APB2ENR   REG(0x40023844u)
 
 #define GPIOA_MODER   REG(0x40020000u) // LED 
+#define GPIOB_MODER   REG(0x40020800u)
 #define GPIOA_ODR     REG(0x40020014u) // SET AS O/P
 #define GPIOC_MODER   REG(0x40020800u) // BUTTON
 #define GPIOA_BSRR   REG(0x40020018u) // sets corresponding to ODR bit
+#define GPIOB_BSRR   REG(0x40020818u)
 
 /* ---- SYSCFG / EXTI (RM0390) ---- */
 #define SYSCFG_EXTICR4  REG(0x40013800u + 0x14u) // Set External Interuppt config
@@ -38,15 +41,6 @@ volatile uint32_t bss_var;
 volatile int      clk_status;
 volatile uint32_t ms_ticks;
 
-static void nvic_enable(uint32_t irq)
-{
-    NVIC_ISER(irq >> 5) = 1u << (irq & 31u); // address is 104 so it start from 5 bit and then shift left by 8 bits to enable the interrupt which is 13
-}
-
-static void nvic_set_priority(uint32_t irq, uint8_t prio)   /* prio 0..15, 0 = most urgent */
-{
-    NVIC_IPR(irq) = (uint8_t)(prio << 4);                    /* only the top 4 bits are used */
-}
 
 /* ---- Interrupt handlers (strong definitions override the weak aliases) ---- */
 void SysTick_Handler(void)
@@ -54,18 +48,6 @@ void SysTick_Handler(void)
     ms_ticks++;
 }
 
-void EXTI15_10_IRQHandler(void)
-{
-    if (EXTI_PR & (1u << 13)) {
-        EXTI_PR = (1u << 13);                       /* clear pending: write 1 */
-
-        if ((ms_ticks - last_press_ms) >= DEBOUNCE_MS) {
-            last_press_ms = ms_ticks;
-            press_count++;
-            GPIOA_ODR ^= (1u << 5);                 /* toggle LD2 */
-        }
-    }
-}
 
 /* ---- Init functions ---- */
 static void systick_init(void)
@@ -83,50 +65,35 @@ static void led_init(void)
     GPIOA_MODER = (GPIOA_MODER & ~(3u << 10)) | (1u << 10);   /* PA5 output */
 }
 
-static void button_init(void)
-{
-    RCC_AHB1ENR |= (1u << 2);                       /* GPIOC clock */
-    RCC_APB2ENR |= (1u << 14);                      /* SYSCFG clock */
-    (void)RCC_APB2ENR;
 
-    GPIOC_MODER &= ~(3u << 26);                     /* PC13 input */
-
-    /* EXTI line 13 <- port C (EXTICR4 bits 7:4 = 0010) */
-    SYSCFG_EXTICR4 = (SYSCFG_EXTICR4 & ~(0xFu << 4)) | (0x2u << 4);
-
-    EXTI_PR    = (1u << 13);                        /* clear any stale flag */
-    EXTI_FTSR |= (1u << 13);                        /* falling edge (button is active-low) */
-    EXTI_IMR  |= (1u << 13);                        /* unmask line 13 */
-
-    nvic_set_priority(BUTTON_IRQ, 5);
-    nvic_enable(BUTTON_IRQ);                        /* enable last */
-}
 static void delay_ms(uint32_t ms)
 {
     uint32_t start = ms_ticks;
     while ((ms_ticks - start) < ms) { }
 }
 
+
 int main(void)
 {
-    clk_status = clock_init();
-    clock_mco1_out();
-    systick_init();
-    led_init();
-    button_init();
-    while (1) 
-    {
-        __asm volatile ("wfi");               /* sleep until an interrupt */
-    }
-    // RCC_AHB1ENR |= (1u << 0);
-    // (void)RCC_AHB1ENR;
-    // GPIOA_MODER = (GPIOA_MODER & ~(3u << 10)) | (1u << 10);
 
-    // while (1) {
-    //     GPIOA_BSRR = (1u << 5);
-    //     delay_ms(500);
-    //     GPIOA_BSRR = (1u << 21);
-    //     delay_ms(500);
-    //     bss_var++;
-   // }
+    clk_status = clock_init();
+    systick_init();
+    GPIO_Config led = {
+        .Pin = 5,
+        .Mode = GPIO_OUTPUT,
+        .Output_Type = GPIO_PUSH_PULL,
+        .Speed = LOW_SPEED,
+        .Pull_Up_Down = GPIO_NO_PULL_UP_DOWN,
+        .Alter = 0
+    };
+
+    if (gpio_init(GPIOA, &led) != GPIO_OK) {
+        while (1) { }
+    }
+
+    while (1) {
+        gpio_toggle(GPIOA, led.Pin);
+        delay_ms(500);
+        
+    }
 }
