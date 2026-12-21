@@ -1,0 +1,7 @@
+*.elf
+*.bin
+*.hex
+*.o
+*.map
+*.log
+.vscode/
