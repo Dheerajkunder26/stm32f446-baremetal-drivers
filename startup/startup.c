@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include <stdlib.h>
 
 /* Symbols defined in linker.ld */
 extern uint32_t _estack;
@@ -18,6 +19,11 @@ void SVC_Handler(void)         __attribute__((weak, alias("Default_Handler")));
 void DebugMon_Handler(void)    __attribute__((weak, alias("Default_Handler")));
 void PendSV_Handler(void)      __attribute__((weak, alias("Default_Handler")));
 void SysTick_Handler(void)     __attribute__((weak, alias("Default_Handler")));
+void EXTI0_IRQHandler(void)     __attribute__((weak, alias("Default_Handler")));
+void EXTI1_IRQHandler(void)     __attribute__((weak, alias("Default_Handler")));
+void EXTI2_IRQHandler(void)     __attribute__((weak, alias("Default_Handler")));
+void EXTI3_IRQHandler(void)     __attribute__((weak, alias("Default_Handler")));
+void EXTI9_4_IRQHandler(void) __attribute__((weak, alias("Default_Handler")));
 void EXTI15_10_IRQHandler(void) __attribute__((weak, alias("Default_Handler")));
 
 
@@ -38,6 +44,11 @@ const uint32_t vector_table[IRQ_BASE + 41] = {
     [12] = (uint32_t)DebugMon_Handler,
     [14] = (uint32_t)PendSV_Handler,
     [15] = (uint32_t)SysTick_Handler,
+    [IRQ_BASE + 13] = (uint32_t)EXTI0_IRQHandler,
+    [IRQ_BASE + 14] = (uint32_t)EXTI1_IRQHandler,
+    [IRQ_BASE + 15] = (uint32_t)EXTI2_IRQHandler,
+    [IRQ_BASE + 16] = (uint32_t)EXTI3_IRQHandler,
+    [IRQ_BASE + 30] = (uint32_t)EXTI9_4_IRQHandler,
     [IRQ_BASE + 40] = (uint32_t)EXTI15_10_IRQHandler,   /* IRQ 40, offset 0xE0 */
 };
 

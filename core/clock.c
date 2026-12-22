@@ -1,14 +1,11 @@
 #include <stdint.h>
 #include "clock.h"
 
-#define REG(addr) (*(volatile uint32_t *)(addr)) // Macro used to access memory-mapped registers
-
 /* RCC */
 #define RCC_BASE     0x40023800u
 #define RCC_CR       REG(RCC_BASE + 0x00)
 #define RCC_PLLCFGR  REG(RCC_BASE + 0x04)
 #define RCC_CFGR     REG(RCC_BASE + 0x08)
-#define RCC_AHB1ENR  REG(RCC_BASE + 0x30)
 #define RCC_APB1ENR  REG(RCC_BASE + 0x40)
 
 #define CR_HSEON   (1u << 16)
@@ -39,6 +36,7 @@
 #define PLL_P 0u      /* 00 = /2 */
 #define PLL_Q 7u
 #define PLL_R 2u
+
 
 
 // Wait for a register to have a specific value in its masked bits, with a timeout
@@ -109,3 +107,5 @@ void clock_mco1_out(void)
              | (2u << 21)   /* MCO1 = HSE */
              | (7u << 24);  /* /5 */
 }
+
+

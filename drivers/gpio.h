@@ -24,6 +24,7 @@ typedef struct GPIO_Reg_type_t
 #define GPIOB ((GPIO_Reg *)0x40020400u)
 #define GPIOC ((GPIO_Reg *)0x40020800u)
 #define RCC_AHB1ENR   REG(0x40023830u)
+#define SHPR3_SYSTICK (*(volatile uint8_t *)0xE000ED23u) 
 
 
 typedef enum GPIO_Mode_t
@@ -76,6 +77,7 @@ typedef struct GPIO_Config_t
 typedef enum gpio_status_t
 { 
     GPIO_OK = 0, 
+    GPIO_ERR_BUSY =1,
     GPIO_ERR_PARAM = -1 
 } gpio_status;
 
