@@ -52,41 +52,52 @@ Return: OK /ERROR
 
 gpio_status gpio_init(GPIO_Reg *port, const GPIO_Config *cfg)
 {
+uint32_t pin;
+    uint32_t sh;
 
-    /* Check if the pin number and alternate functionis in limit {0-15}, and Port is not NULL */
-    if ((cfg->Pin >15) || (port == NULL )|| (cfg == NULL) || (cfg->Alter >15) )
-    {
-        return GPIO_ERR_PARAM; /* Return Error Value*/
+    /* Check the pointers first, then the values */
+    if ((port == NULL) || (cfg == NULL)) {
+        return GPIO_ERR_PARAM;
+    }
+    if ((cfg->Pin > 15u) || (cfg->Alter > 15u) ||
+        ((unsigned)cfg->Mode > (unsigned)GPIO_ANALOG) ||
+        ((unsigned)cfg->Output_Type > (unsigned)GPIO_OPEN_DRAIN) ||
+        ((unsigned)cfg->Speed > (unsigned)HIGH_SPEED) ||
+        ((unsigned)cfg->Pull_Up_Down > (unsigned)GPIO_PULL_DOWN)) {   /* 3 is reserved */
+        return GPIO_ERR_PARAM;
     }
 
-    /* Initailze clock for the respective port */ 
-    RCC_AHB1ENR |= (1U << (Port_index(port)));
-    
+    pin = cfg->Pin;
 
-    /* Clear the respective bits and load the value by shifting bits & multiplication is done for the array [x:y]*/
-    port->OTYPER =  ((port->OTYPER  & ~(1u<< cfg->Pin))        | (cfg->Output_Type << cfg->Pin)); 
-    port->OSPEEDR = ((port->OSPEEDR & ~((3u<< cfg->Pin) * 2))  | (cfg->Speed << ((cfg->Pin) * 2)));
-    port->PUPDR =   ((port->PUPDR   & ~((3u<< cfg->Pin) * 2))  | (cfg->Pull_Up_Down << ((cfg->Pin) * 2)));
+    /* Port clock, then a read-back so it has time to start */
+    RCC_AHB1ENR |= (1u << Port_index(port));
+    (void)RCC_AHB1ENR;
 
-    /* Initalize Alternate functions for A-H Registers 
-       AFRL  : A-H 0-7 alter function (AF0..AF7 : -> AFO will conatin many aternate function ( 0000 -> 1111) so four bits multiplication)
-       AFRH : A-H 8-15 alter function  (AF8..AF15 : -> AF8 will conatin many aternate function ( 0000 -> 1111) so four bits multiplication)
-    */
-    if(port->MODER == GPIO_ALT_FN )
-    {
-        if (cfg->Alter <= 7u)
-        {
-            port->AFRL = (port->AFRL & ~((3u<< cfg->Pin) *4)) | (cfg->Alter <<((cfg->Pin)*4));
-        }
-        else
-        {
-            port->AFRH = (port->AFRH & ~((3u<< cfg->Pin) *4)) | (cfg->Alter <<((cfg->Pin)*4));
+    /* 1 bit per pin */
+    port->OTYPER  = (port->OTYPER  & ~(1u << pin))
+                  | ((uint32_t)cfg->Output_Type << pin);
 
+    /* 2 bits per pin: the shift is 2 * pin, the mask is 3 shifted by the SAME amount */
+    port->OSPEEDR = (port->OSPEEDR & ~(3u << (2u * pin)))
+                  | ((uint32_t)cfg->Speed << (2u * pin));
+
+    port->PUPDR   = (port->PUPDR   & ~(3u << (2u * pin)))
+                  | ((uint32_t)cfg->Pull_Up_Down << (2u * pin));
+
+    /* 4 bits per pin: AFRL for pins 0..7, AFRH for pins 8..15 */
+    if (cfg->Mode == GPIO_ALT_FN) {
+        if (pin <= 7u) {
+            sh = 4u * pin;
+            port->AFRL = (port->AFRL & ~(0xFu << sh)) | ((uint32_t)cfg->Alter << sh);
+        } else {
+            sh = 4u * (pin - 8u);
+            port->AFRH = (port->AFRH & ~(0xFu << sh)) | ((uint32_t)cfg->Alter << sh);
         }
     }
-    
-    /* MODE selction is done at the end by clearing ti first and then setting it*/
-    port->MODER =   ((port->MODER   & ~((3u<< cfg->Pin) * 2))  | (cfg->Mode << ((cfg->Pin) * 2)));
+
+    /* Mode last, so the pin never connects to the wrong thing while it's half set up */
+    port->MODER   = (port->MODER   & ~(3u << (2u * pin)))
+                  | ((uint32_t)cfg->Mode << (2u * pin));
 
     return GPIO_OK;
 }
@@ -261,3 +272,14 @@ void EXTI15_10_IRQHandler(void)
 
 }
 
+void gpio_irq_disable(GPIO_Reg *port, uint8_t pin)
+{
+    if ((port == 0) || (pin > 15u) || (line_owner[pin] != port)) {
+        return;
+    }
+
+    EXTI_IMR &= ~(1u << pin);        /* mask the line */
+    EXTI_PR   = (1u << pin);         /* clear pending (write 1) */
+    callbacks[pin]  = 0;
+    line_owner[pin] = 0;             /* release the line */
+}

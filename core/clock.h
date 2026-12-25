@@ -7,11 +7,9 @@ void clock_mco1_out(void);   /* HSE/5 = 1.6 MHz on PA8 */
 
 
 #define SYSCLK_HZ 180000000u
+#define PCLK1_HZ  45000000u    /* APB1: SYSCLK / 4 */
+#define PCLK2_HZ  90000000u    /* APB2: SYSCLK / 2 */
 
-/* ---- SysTick (PM0214 section 4.5, ST names) ---- */
-#define STK_CTRL      REG(0xE000E010u) //SysTick control and status register
-#define STK_LOAD      REG(0xE000E014u) //SysTick reload value register 
-#define STK_VAL       REG(0xE000E018u) //SysTick current value register
 
 
 

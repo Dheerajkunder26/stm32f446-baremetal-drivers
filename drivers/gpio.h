@@ -97,4 +97,6 @@ void          gpio_toggle(GPIO_Reg *port, uint8_t pin);
 
 gpio_status gpio_irq_config(GPIO_Reg *port, uint8_t pin, GPIO_Edge edge, gpio_callback_t cb);
 
+void gpio_irq_disable(GPIO_Reg *port, uint8_t pin);
+
 #endif
