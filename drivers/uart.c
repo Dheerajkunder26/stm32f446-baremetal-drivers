@@ -119,6 +119,15 @@ uart_status uart_init(uart_id id, uint32_t baud)
 }
 
 
+/**********************************************************************************************************************/
+/**********************************************************************************************************************/
+
+/*
+Function : uart_putc 
+Pushes Data into DR Register once TXE bit is set ( indicates Tx can begin)
+
+*/
+
 uart_status uart_putc(uart_id id, uint8_t c)
 {
     USART_Reg *Reg;
@@ -139,6 +148,14 @@ uart_status uart_putc(uart_id id, uint8_t c)
     return UART_OK;
 
 }
+
+/**********************************************************************************************************************/
+/**********************************************************************************************************************/
+/*
+Function : uart_puts 
+Pushes Characters into DR Register once TXE bit is set ( indicates Tx can begin)
+
+*/
 
 uart_status uart_puts(uart_id id, const char *s)
 {
@@ -167,6 +184,14 @@ uart_status uart_puts(uart_id id, const char *s)
 }
 
 
+/**********************************************************************************************************************/
+/**********************************************************************************************************************/
+/*
+Function : uart_write 
+Pushes Characters into DR Register once TXE bit is set ( indicates Tx can begin)
+
+*/
+
 uart_status uart_write(uart_id id, const uint8_t *buf, uint32_t len)
 {
 
@@ -194,6 +219,16 @@ uart_status uart_write(uart_id id, const uint8_t *buf, uint32_t len)
 }
 
 
+/**********************************************************************************************************************/
+/**********************************************************************************************************************/
+
+
+/*
+Function : uart_flush 
+Checks if Transmission line is idel  ( TC is checked)
+
+*/
+
 uart_status uart_flush(uart_id id)
 {
 
@@ -211,18 +246,20 @@ uart_status uart_flush(uart_id id)
 
 }
 
+/**********************************************************************************************************************/
+/**********************************************************************************************************************/
+
+
+/*
+Function : uart_getc 
+Recevies the data and stores it. Errors also listed 
+
+*/
+
 
 uart_status uart_getc(uart_id id, uint8_t *out, uint32_t timeout_ms)
 {
-    /* TODO:
-       1. validate id and out
-       2. wait_flag(r, SR_RXNE, timeout_ms)
-       3. uint32_t sr = r->SR;      <- read SR FIRST
-          uint8_t  d  = (uint8_t)r->DR;   <- then DR (gets the byte, clears the flags)
-       4. if sr has ORE / FE / NF / PE: add 1 to the matching errors[id] counter
-          and return UART_ERR_RX without using the byte
-       5. otherwise *out = d; return UART_OK */
-
+ 
     uart_status Rx_Status;
     USART_Reg *Reg;
     uint32_t SR_Reg ;
@@ -234,19 +271,25 @@ uart_status uart_getc(uart_id id, uint8_t *out, uint32_t timeout_ms)
     {
         return UART_ERR_PARAM;
     }
-    Reg = hw[id].regs;
 
+    /* Intialze USART2 Reg*/
+    Reg = hw[id].regs;
+    
+    /* Check if data has been recevied or not */
     Rx_Status = wait_flag(Reg, SR_RXNE, timeout_ms);
     if(Rx_Status != UART_OK)
     {
         return Rx_Status;
 
     }
+    /* Copy the required data from registers*/
     SR_Reg = Reg->SR;
     data = Reg->DR;
     
-     if ((SR_Reg & (SR_ORE | SR_FE | SR_NF | SR_PE)) != 0u) 
+    /* Check for any Failures or Error while reception*/
+    if ((SR_Reg & (SR_ORE | SR_FE | SR_NF | SR_PE)) != 0u) 
      {
+        // Store the Error count for refernce
         if ((SR_Reg & SR_ORE) != 0u)
          { 
             errors[id].overrun++; 
@@ -266,10 +309,21 @@ uart_status uart_getc(uart_id id, uint8_t *out, uint32_t timeout_ms)
         return UART_ERR_RX;                 /* the byte is not trusted */
     }
 
+    /* Share the data*/
     *out = data;
     return UART_OK;
 }
 
+
+/**********************************************************************************************************************/
+/**********************************************************************************************************************/
+
+
+/*
+Function : uart_rx_ready 
+Check for Rediness for Reception
+
+*/
 
 int uart_rx_ready(uart_id id)
 {
@@ -283,6 +337,16 @@ int uart_rx_ready(uart_id id)
     
 
 }
+
+/**********************************************************************************************************************/
+/**********************************************************************************************************************/
+
+
+/*
+Function : uart_get_errors 
+Store the Errors repoted while Reception
+
+*/
 
 
 void uart_get_errors(uart_id id, uart_errors *out)
@@ -299,6 +363,17 @@ void uart_get_errors(uart_id id, uart_errors *out)
 }
 
 
+/**********************************************************************************************************************/
+/**********************************************************************************************************************/
+
+
+/*
+Function : uart_actual_baud 
+Calculate actual Baud rate
+
+*/
+
+
 uint32_t uart_actual_baud(uart_id id)
 {
     uint32_t Buad_rate;
@@ -311,3 +386,8 @@ uint32_t uart_actual_baud(uart_id id)
 
              
 }
+
+
+
+/**********************************************************************************************************************/
+/**********************************************************************************************************************/
