@@ -5,12 +5,15 @@
 #include "gpio.h"
 #include "clock.h"
 #include "systick.h"
+#include "ring_buffer.h"
+#include "NVIC.h"
 
 
 
 static uart_errors errors[2];
 static uint32_t    brr_used[2];
-
+static ringbuf rx_rb[2];
+static ringbuf tx_rb[2];
 /**********************************************************************************************************************/
 /**********************************************************************************************************************/
 
@@ -109,9 +112,12 @@ uart_status uart_init(uart_id id, uint32_t baud)
     hw_config->regs->BRR =brr;
     brr_used[id]=brr;
     errors[id] = (uart_errors){ 0,0,0,0};
+    rb_init(&rx_rb[id]);
 
     /* Configure Control Reg1 with USART,Transimssion and Resception Enable*/
-    hw_config->regs->CR1 = CR1_UE |CR1_TE |CR1_RE;
+    hw_config->regs->CR1 = CR1_UE |CR1_TE |CR1_RE | CR1_RXNEIE;
+    (void)nvic_set_priority((uint32_t)hw_config->irq, 6u);
+    (void)nvic_enable((uint32_t)hw_config->irq);
 
     return UART_OK;
 
@@ -130,22 +136,18 @@ Pushes Data into DR Register once TXE bit is set ( indicates Tx can begin)
 
 uart_status uart_putc(uart_id id, uint8_t c)
 {
-    USART_Reg *Reg;
 
     if((id>1))
     {
         return UART_ERR_PARAM;
 
     }
-    Reg = hw[id].regs;
+    uint32_t s = irq_save(); // stops all other interrupt temporrliy 
+    int ok = rb_push(&tx_rb[id], c); //push the data into ring buffer
+    hw[id].regs->CR1 |= CR1_TXNEIE;          /* TXEIE: make sure the handler is feeding */
+    irq_restore(s); // Resume other interrupts
 
-    if(wait_flag(Reg,SR_TXE,100) != UART_OK)
-    {
-        return UART_ERR_TIMEOUT;
-    }
-
-    Reg->DR = c;
-    return UART_OK;
+    return ok ? UART_OK : UART_ERR_TIMEOUT;;
 
 }
 
@@ -260,57 +262,19 @@ Recevies the data and stores it. Errors also listed
 uart_status uart_getc(uart_id id, uint8_t *out, uint32_t timeout_ms)
 {
  
-    uart_status Rx_Status;
-    USART_Reg *Reg;
-    uint32_t SR_Reg ;
-    uint8_t data;
-    
-    
+    uint32_t start;
 
-    if((out == NULL) || (id>1))
-    {
+    if (((unsigned)id > 1u) || (out == NULL)) {
         return UART_ERR_PARAM;
     }
-
-    /* Intialze USART2 Reg*/
-    Reg = hw[id].regs;
-    
-    /* Check if data has been recevied or not */
-    Rx_Status = wait_flag(Reg, SR_RXNE, timeout_ms);
-    if(Rx_Status != UART_OK)
+    start = millis();
+    while (!rb_pop(&rx_rb[id], out)) // Pop all data stored in Ring buffer after Reception
     {
-        return Rx_Status;
-
+        if ((timeout_ms != UART_WAIT_FOREVER) && ((millis() - start) >= timeout_ms)) 
+        {
+            return UART_ERR_TIMEOUT;
+        }
     }
-    /* Copy the required data from registers*/
-    SR_Reg = Reg->SR;
-    data = Reg->DR;
-    
-    /* Check for any Failures or Error while reception*/
-    if ((SR_Reg & (SR_ORE | SR_FE | SR_NF | SR_PE)) != 0u) 
-     {
-        // Store the Error count for refernce
-        if ((SR_Reg & SR_ORE) != 0u)
-         { 
-            errors[id].overrun++; 
-         }
-        if ((SR_Reg & SR_FE)  != 0u)
-         { 
-            errors[id].framing++; 
-         }
-        if ((SR_Reg & SR_NF)  != 0u)
-         { 
-            errors[id].noise++;
-         }
-        if ((SR_Reg & SR_PE)  != 0u)
-         {
-             errors[id].parity++;
-         }
-        return UART_ERR_RX;                 /* the byte is not trusted */
-    }
-
-    /* Share the data*/
-    *out = data;
     return UART_OK;
 }
 
@@ -391,3 +355,66 @@ uint32_t uart_actual_baud(uart_id id)
 
 /**********************************************************************************************************************/
 /**********************************************************************************************************************/
+
+
+static void uart_irq_common(uart_id id)
+{
+    USART_Reg *Reg = hw[id].regs;
+    uint32_t Reg_SR = Reg->SR;
+
+    if(Reg_SR & SR_RXNE ) // While Reception
+    {
+        uint8_t data = Reg->DR;
+
+        if (Reg_SR & (SR_ORE | SR_FE | SR_NF | SR_PE)) // Check if any error present before loadingthe data
+         {
+            if (Reg_SR & SR_ORE) 
+            { 
+                errors[id].overrun++;
+            }
+            if (Reg_SR & SR_FE) 
+            { 
+                errors[id].framing++;
+            }
+            if (Reg_SR & SR_NF)
+            { 
+                errors[id].noise++;   
+            }
+            if (Reg_SR & SR_PE)  
+            { 
+                errors[id].parity++;  
+            }
+        } 
+
+        if(!(rb_push(&rx_rb[id], data))) // push all the data to Rign buffer so it can be retrived in getc function
+        {
+            errors[id].overrun++;
+        }
+
+
+    }
+    if(Reg->CR1 & (CR1_TXNEIE) && (Reg_SR & SR_TXE ) ) // While Transmission
+    {
+        uint8_t out;
+         if(rb_pop(&tx_rb[id],&out)) // Pop all data stored in Ring buffer from Putc functions
+         {
+            Reg->DR = out; // move the data to DR for transmission
+         }
+         else
+         {
+            Reg->CR1 &= ~CR1_TXNEIE; // No Data present Turn off the T Interrupt enable
+         }
+    }
+    
+}
+
+void USART1_IRQHandler(void) 
+{ 
+    uart_irq_common(UART_ID_1); 
+}
+
+
+void USART2_IRQHandler(void) 
+{ 
+    uart_irq_common(UART_ID_2); 
+}

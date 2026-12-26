@@ -10,7 +10,7 @@
 /* Pick one demo: 0 = smoke test (tick once a second), 1 = echo */
 #define DEMO         1
 #define TERM         UART_ID_2          /* USART2 on PA2/PA3, ST-LINK virtual COM port */
-#define BAUD         9600u
+#define BAUD         115200u
 #define DEBOUNCE_MS  50u
 
 static volatile uint32_t press_count;

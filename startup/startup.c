@@ -24,8 +24,8 @@ void EXTI1_IRQHandler(void)     __attribute__((weak, alias("Default_Handler")));
 void EXTI2_IRQHandler(void)     __attribute__((weak, alias("Default_Handler")));
 void EXTI3_IRQHandler(void)     __attribute__((weak, alias("Default_Handler")));
 void EXTI9_4_IRQHandler(void) __attribute__((weak, alias("Default_Handler")));
-//void USART1_IRQHandler(void) __attribute__((weak, alias("Default_Handler")));
-//void USART2_IRQHandler(void) __attribute__((weak, alias("Default_Handler")));
+void USART1_IRQHandler(void) __attribute__((weak, alias("Default_Handler")));
+void USART2_IRQHandler(void) __attribute__((weak, alias("Default_Handler")));
 void EXTI15_10_IRQHandler(void) __attribute__((weak, alias("Default_Handler")));
 
 
@@ -51,8 +51,8 @@ const uint32_t vector_table[IRQ_BASE + 41] = {
     [IRQ_BASE + 15] = (uint32_t)EXTI2_IRQHandler,
     [IRQ_BASE + 16] = (uint32_t)EXTI3_IRQHandler,
     [IRQ_BASE + 30] = (uint32_t)EXTI9_4_IRQHandler,
-   // [IRQ_BASE + 37] = (uint32_t)USART1_IRQHandler,
-   // [IRQ_BASE + 38] = (uint32_t)USART2_IRQHandler,
+    [IRQ_BASE + 37] = (uint32_t)USART1_IRQHandler,
+    [IRQ_BASE + 38] = (uint32_t)USART2_IRQHandler,
     [IRQ_BASE + 40] = (uint32_t)EXTI15_10_IRQHandler,   /* IRQ 40, offset 0xE0 */
 };
 

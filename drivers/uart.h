@@ -47,15 +47,16 @@ typedef struct uart_hw_t
     uint8_t            tx_pin;
     uint8_t            rx_pin;
     uint8_t            af;
+    uint8_t            irq;  
 } uart_hw;
 
 
 static const uart_hw hw[2] = 
 {
-    /* USART1: APB2, PA9 TX, PA10 RX, AF7 */
-    { (USART_Reg *)0x40011000u, (volatile uint32_t *)0x40023844u,  4u, PCLK2_HZ, GPIOA,  9u, 10u, 7u },
-    /* USART2: APB1, PA2 TX, PA3 RX, AF7 */
-    { (USART_Reg *)0x40004400u, (volatile uint32_t *)0x40023840u, 17u, PCLK1_HZ, GPIOA,  2u,  3u, 7u },
+    /* USART1: APB2, PA9 TX, PA10 RX, AF7, IRQ */
+    { (USART_Reg *)0x40011000u, (volatile uint32_t *)0x40023844u,  4u, PCLK2_HZ, GPIOA,  9u, 10u, 7u , 37u},
+    /* USART2: APB1, PA2 TX, PA3 RX, AF7,IRQ */
+    { (USART_Reg *)0x40004400u, (volatile uint32_t *)0x40023840u, 17u, PCLK1_HZ, GPIOA,  2u,  3u, 7u, 38u },
 };
 
 /* RM0390 USART_SR */
@@ -71,6 +72,8 @@ static const uart_hw hw[2] =
 #define CR1_RE   (1u << 2)
 #define CR1_TE   (1u << 3)
 #define CR1_UE   (1u << 13)
+#define CR1_RXNEIE   (1u << 5)
+#define CR1_TXNEIE   (1u << 7)
 
 _Static_assert(sizeof(USART_Reg) == 0x1Cu, "USART_Reg layout wrong");
 
