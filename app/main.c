@@ -4,14 +4,24 @@
 #include "NVIC.h"
 #include "systick.h"
 #include "uart.h"
+#include "uart_dma.h"
 
 
 
 /* Pick one demo: 0 = smoke test (tick once a second), 1 = echo */
-#define DEMO         1
+//#define DEMO         1
+#define DEMO           2           /* 0 = smoke test, 1 = echo, 2 = DMA TX test */
 #define TERM         UART_ID_2          /* USART2 on PA2/PA3, ST-LINK virtual COM port */
 #define BAUD         115200u
 #define DEBOUNCE_MS  50u
+
+
+#define DEMCR      (*(volatile uint32_t *)0xE000EDFCu)
+#define DWT_CTRL   (*(volatile uint32_t *)0xE0001000u)
+#define DWT_CYCCNT (*(volatile uint32_t *)0xE0001004u)
+#define DEMCR_TRCENA    (1u << 24)
+#define DWT_CTRL_CYCCNTENA (1u << 0)
+
 
 static volatile uint32_t press_count;
 static uint32_t last_press_ms;
@@ -101,7 +111,7 @@ static void demo_smoke(void)
         }
     }
 }
-#else
+#elif (DEMO ==1) 
 static void demo_echo(void)
 {
     uint8_t     c;
@@ -128,6 +138,47 @@ static void demo_echo(void)
         }
     }
 }
+
+#else 
+static void dwt_init(void)
+{
+    DEMCR |= DEMCR_TRCENA;
+    DWT_CYCCNT = 0;
+    DWT_CTRL |= DWT_CTRL_CYCCNTENA;
+}
+static void demo_dma_test(void)
+{
+    static const uint8_t msg[] = "DMA TX test\r\n";
+    uint32_t c0, c1, c2, c3;
+
+    dwt_init();
+
+    /* interrupt-driven path */
+    c0 = DWT_CYCCNT;
+    uart_write(TERM, msg, sizeof(msg) - 1);
+    c1 = DWT_CYCCNT;
+
+    delay_ms(100);   /* let it fully drain before the next test */
+
+    /* DMA path */
+    c2 = DWT_CYCCNT;
+    uart_dma_write(TERM, msg, sizeof(msg) - 1);
+    c3 = DWT_CYCCNT;
+
+    delay_ms(100);
+
+    uart_puts(TERM, "uart_write call cycles: ");
+    print_u32(TERM, c1 - c0);
+    uart_puts(TERM, "\r\n");
+
+
+    uart_puts(TERM, "uart_dma_write call cycles: ");
+    print_u32(TERM, c3 - c2);
+    uart_puts(TERM, "\r\n");
+
+    while (1) { __asm volatile ("wfi"); }
+}
+
 #endif
 
 
@@ -142,11 +193,14 @@ int main(void)
     uart_puts(TERM, "\r\nboot ok, baud ");
     print_u32(TERM, uart_actual_baud(TERM)); /* 115089 for 115200 on APB1 */
     uart_puts(TERM, "\r\n");
-
-#if (DEMO == 0)
+    
+ #if (DEMO == 0)
     demo_smoke();
-#else
+ #elif(DEMO ==1)
     demo_echo();
+#else 
+    demo_dma_test();
+
 #endif
 
     return 0;

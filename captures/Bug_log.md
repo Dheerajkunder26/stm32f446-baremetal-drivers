@@ -12,3 +12,10 @@
  symptom: lag until typing in UART
  Root Cause : Wrong flag check ( used RX instead of TX in Reception part)
  How found : Code Review , not error in regsiter dump but check flag
+
+ 
+
+ -- Bug 3:
+ symptom: No output in picocom terminal
+ Root Cause : Wrong IRQ set and DMA_HIFCR used |= instaed of = 
+ How found : Code Review , not error in regsiter dump but check flag
